@@ -1,8 +1,11 @@
-﻿Console.WriteLine("Phone book v0.1\n");
+﻿using PhoneBook;
 
-//Create context here
+Console.WriteLine("Phone book v0.1");
 
-ConsoleKeyInfo inputKey;                        //Next: install nuget packages -> write context and contact classes -> populate db
+PhoneBookContext context = new PhoneBookContext();
+Console.WriteLine($"Database file at: {context.DbPath}\n");
+
+ConsoleKeyInfo inputKey;                        //Next: install nuget packages -> populate db
 do                                              //-> write main methods (and note sql commands) -> error handling -> challenges -> readme
 {
     Console.WriteLine("What would you like to do?");
