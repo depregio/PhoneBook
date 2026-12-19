@@ -8,7 +8,7 @@ internal class PhoneBookContext : DbContext
 
     public string DbPath { get; }
 
-    //On context creation creates the db file in a new folder "PhoneBook" inside ./AppData/Local
+    //Builds the db path in AppData/Local/PhoneBook and makes sure that folder exists.
     public PhoneBookContext()
     {
         var localFolder = Environment.SpecialFolder.LocalApplicationData;
