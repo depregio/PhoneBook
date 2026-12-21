@@ -5,8 +5,8 @@ Console.WriteLine("Phone book v0.1");
 PhoneBookContext context = new PhoneBookContext();
 Console.WriteLine($"Database file at: {context.DbPath}\n");
 
-ConsoleKeyInfo inputKey;                        //Next: populate db
-do                                              //-> write main methods (and note sql commands) -> error handling -> challenges -> readme
+ConsoleKeyInfo inputKey;                        //Next: write main methods (and note sql commands) -> error handling -> challenges -> readme
+do
 {
     Console.WriteLine("What would you like to do?");
     Console.WriteLine("Select an option by entering its number. Press Esc to exit the program.");
