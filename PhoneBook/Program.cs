@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using PhoneBook;
+using System.Reflection.Metadata;
 using System.Text.RegularExpressions;
 using static System.Runtime.InteropServices.JavaScript.JSType;
 
@@ -31,7 +32,7 @@ do
     {
         case '1':
             //Check errors //Ask view all or select by category, then order by.
-            List<Contact> queriedContacts = await QueryDatabase();
+            List<Contact> queriedContacts = await QueryDatabaseAsync();
             PrintContacts(queriedContacts);
             break;
 
@@ -42,8 +43,7 @@ do
                 isRunning = false;
                 continue;
             }
-            
-            //Method to add contact as a table row
+            await InsertNewContactAsync(newContact);
             break;
 
         case '3':
@@ -66,7 +66,7 @@ do
 
 Console.WriteLine("Exiting program");
 
-async Task<List<Contact>> QueryDatabase()
+async Task<List<Contact>> QueryDatabaseAsync()
 {
     using var context = new PhoneBookContext();
 
@@ -94,6 +94,13 @@ void PrintContacts(List<Contact> contacts)
             $"{contacts[i].Number,-15}" +
             $"{contacts[i].Email ?? "---",-30}");    //Check padding rules
     }
+}
+async Task InsertNewContactAsync(Contact newContact)
+{
+    using var context = new PhoneBookContext();
+
+    context.Add(newContact);
+    await context.SaveChangesAsync();
 }
 
 bool TryEnterNewContact(out Contact newContact)
