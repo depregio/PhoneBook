@@ -1,7 +1,10 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using PhoneBook;
+using System.Collections;
 using System.Reflection.Metadata;
 using System.Text.RegularExpressions;
+using System.Xml;
 using static System.Runtime.InteropServices.JavaScript.JSType;
 
 Console.WriteLine("Phone book v0.1");
@@ -31,9 +34,8 @@ do
     switch (inputKey.KeyChar)
     {
         case '1':
-            //Check errors //Ask view all or select by category, then order by.
-            List<Contact> queriedContacts = await QueryDatabaseAsync();
-            PrintContacts(queriedContacts);
+            //Check errors //Ask view all or select by category, then order by (or add filters and searches?).
+            _ = await LoadAndPrintAllContactsAsync();
             break;
 
         case '2':
@@ -44,17 +46,39 @@ do
                 continue;
             }
             await InsertNewContactAsync(newContact);
+            //Has been created.
             break;
 
         case '3':
-            //Method to select contact and get input (and check if number is the same as another contact?)
+            //Method to select contact and get input
+            List<Contact> modifiableContacts = await LoadAndPrintAllContactsAsync();
+            if(modifiableContacts.Count == 0)
+            {
+                break;
+            }
+
+            if (!TryModifyContact(modifiableContacts, out Contact modifiedContact))
+            {
+                isRunning = false;
+                continue;
+            }
+            
+            //Input validator
+            
             //Method to update table row
+            //Has been updated
             break;
 
         case '4':
             //Method to select contact and print info
-            //Ask to confirm
+            Console.WriteLine("Here's the list of your contacts:");
+            _ = await LoadAndPrintAllContactsAsync();
+            Console.WriteLine("Select a contact by entering its list number shown on the left.");
+
+            //This contact will be deleted, the process cannot be reversed.
+            //Ask to confirm y/n
             //Method to remove row from table
+            //Has been deleted
             break;
 
         default:
@@ -66,7 +90,72 @@ do
 
 Console.WriteLine("Exiting program");
 
-async Task<List<Contact>> QueryDatabaseAsync()
+bool TryModifyContact(List<Contact> contacts, out Contact modifiedContact)
+{
+    modifiedContact = new Contact();
+    string? contactInput;
+
+    do
+    {
+        contactInput = ReadValidInputOrNull(
+            "Select a contact by entering its list number, name, or phone number, and pressing Enter.",
+            ValidateContactSelector);
+        if (contactInput == null)
+            return false;
+
+        if (!TryFindContact(contactInput, contacts, out Contact foundContact))  //Or FindContactOrNull  ?
+            Console.WriteLine("Contact not found.");
+        else
+            break;
+
+    } while (true);
+
+    Console.WriteLine("Contact not found:");
+    //print its attributes //keyread, maybe not
+    //Menu (keyread? maybe not) "What would you want to change? 1 name, 2 number, 3 email, 4 i'm good." with their input validators and save in modifiedContact.
+
+    return true;
+}
+
+string CleanPhoneNumber(string input) => input.Replace(" ", "").Replace("-", "");   //Allows user to write 555-555-5555 or 555 555 5555
+
+bool TryFindContact(string contactInput, List<Contact> contacts, out Contact foundContact)
+{
+    string indexInput = contactInput.Trim();
+    string nameInput = contactInput.Trim().ToLower();
+    string phoneNumberInput = CleanPhoneNumber(contactInput);
+
+    string nameSelector = contacts.FirstOrDefault(x => x.Name == nameInput) ?? "Unknown";
+    if(nameSelector != "Unknown") //does not work if name is "unknown"  //Return a null into a Contact? ?
+
+
+    if (int.TryParse(indexInput, out int indexSelector))
+    {
+        
+    }
+}
+
+(bool, string) ValidateContactSelector(string userInput)
+{
+    string cleanInput = userInput.Trim();
+
+    if (!(cleanInput.Length != 0))
+    {
+        Console.WriteLine($"Enter a list number, name, or phone number.");
+        return (false, cleanInput);
+    }
+
+    return (true, userInput);   //Returning raw input, handling all the "cleaning" for comparison in one place: TryFindContact
+}
+
+async Task<List<Contact>> LoadAndPrintAllContactsAsync()
+{
+    List<Contact> queriedContacts = await QueryAllDatabaseAsync();
+    PrintContacts(queriedContacts);
+    return queriedContacts;
+}
+
+async Task<List<Contact>> QueryAllDatabaseAsync()
 {
     using var context = new PhoneBookContext();
 
@@ -81,7 +170,7 @@ void PrintContacts(List<Contact> contacts)
 {
     if(contacts.Count == 0)
     {
-        Console.WriteLine("No contacts found");
+        Console.WriteLine("Contact list is empty.");
         return;
     }
 
@@ -118,7 +207,7 @@ bool TryEnterNewContact(out Contact newContact)
     if (newNumber == null)
         return false;
 
-    newEmail = ReadValidInputOrNull("Write the new contact email (press Enter to skip):", ValidateEmail); //Enter or -?
+    newEmail = ReadValidInputOrNull("Write the new contact email (press Enter to skip):", ValidateEmail);
     if (newEmail == null)   //Contact.Email is string? (can be stored as null), but this check is needed if input stream is canceled.
         return false;
 
@@ -196,17 +285,17 @@ string? ReadValidInputOrNull(string userInstruction, Func<string, (bool, string)
 
 (bool, string) ValidatePhoneNumber(string userInput)
 {
-    string cleanNumber = userInput.Replace(" ", "").Replace("-", ""); //Allows user to write 555-555-5555 or 555 555 5555
+    string cleanNumber = CleanPhoneNumber(userInput);
 
     if (!cleanNumber.All(char.IsAsciiDigit))
     {
-        Console.WriteLine("Only numbers, whitespaces and - are allowed.");
+        Console.WriteLine("Only numbers, whitespaces and - are allowed for phone numbers.");
         return (false, cleanNumber);
     }
 
     if (!(cleanNumber.Length is >= 7 and <= 15))
     {
-        Console.WriteLine("Number must be between 7 and 15 digits");
+        Console.WriteLine("Phone numbers must be between 7 and 15 digits");
         return (false, cleanNumber);
     }
 
