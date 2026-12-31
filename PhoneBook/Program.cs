@@ -73,8 +73,8 @@ do
         case '4':
             //Method to select contact and print info
             Console.WriteLine("Here's the list of your contacts:");
-            _ = await LoadAndPrintAllContactsAsync();
-            Console.WriteLine("Select a contact by entering its list number shown on the left.");
+            List<Contact> removableContacts = await LoadAndPrintAllContactsAsync();
+            Console.WriteLine("Select a contact by entering its list number shown on the left and pressing Enter.");
 
             //This contact will be deleted, the process cannot be reversed.
             //Ask to confirm y/n
@@ -102,7 +102,7 @@ async Task UpdateContactAsync (Contact updatedContact)
     currentContact.Name = updatedContact.Name;
     currentContact.Number = updatedContact.Number;
 
-    if (updatedContact.Email.Length == 0)
+    if (updatedContact.Email!.Length == 0)  //Never null if ran after ReadValidOrNull
         currentContact.Email = null;
     else
         currentContact.Email = updatedContact.Email;
@@ -113,53 +113,96 @@ async Task UpdateContactAsync (Contact updatedContact)
     PrintSingleContact(currentContact);
 }
 
-bool TryModifyContact(List<Contact> contacts, out Contact modifiedContact, out bool hasChanged)
+bool TrySelectContact (List<Contact> contacts, out Contact? selectedContact)
 {
-    List<Contact> foundContacts = new List<Contact>();
-    modifiedContact = new Contact();
-    hasChanged = false;
+    List<Contact> possibleContacts = new List<Contact>();
+    selectedContact = null;
+    string? userInput;
 
     do
-    {   //TryFindContacts (is return a false to return a false okay?
-        string? contactInput = ReadValidInputOrNull(
+    {
+        userInput = ReadValidInputOrNull(
             "Select a contact by entering its list number, name, or phone number, and pressing Enter.",
             ValidateContactSelection);
-        if (contactInput == null)
+        if (userInput == null)
             return false;
 
-        foundContacts = FindContacts(contactInput, contacts);
-        if (foundContacts.Count == 0)
-            Console.WriteLine("Contact not found.");
+        possibleContacts = FindContacts(userInput, contacts);
+        if (possibleContacts.Count == 0)
+        {
+            Console.WriteLine($"Contact not found for {userInput}");
+
+            userInput = ReadValidInputOrNull(  //userInput and reuse same variable
+                "Try again? Select an option by entering its number and pressing Enter\n1) Yes\n2) No",
+                rawInput => ValidateMenuSelection(rawInput, totalOptions: 2));
+            if (userInput == null)
+                return false;
+
+            if (userInput == "2")   //Lets the user go back to main menu. Assuming they wanted to change a contact they thought they added.
+                return true;
+        }
         else
+        {
             break;
+        }
 
     } while (true);
 
-    Contact selectedContact;
-    if (foundContacts.Count > 1)
+    if (possibleContacts.Count > 1)
     {
         Console.WriteLine("Multiple contacts found:");  //ChooseOneContact
-        PrintContacts(foundContacts);
+        PrintContacts(possibleContacts);
 
         string? selectionListInput = ReadValidInputOrNull(
             "Select the contact you wish to change by entering its list number and pressing Enter",
-            rawInput => ValidateMenuSelection(rawInput, foundContacts.Count));
+            rawInput => ValidateMenuSelection(rawInput, possibleContacts.Count));
         if (selectionListInput == null)
             return false;
 
-        selectedContact = foundContacts[int.Parse(selectionListInput)];
-        Console.WriteLine("Contact selected:");
+        selectedContact = possibleContacts[int.Parse(selectionListInput)];
     }
     else
     {
-        selectedContact = foundContacts[0];
-        Console.WriteLine("Contact found:");
+        selectedContact = possibleContacts[0];
     }
+
+    return true;
+}
+
+string CleanPhoneNumber(string input) => input.Replace(" ", "").Replace("-", "");   //Allows user to write 555-555-5555 or 555 555 5555
+List<Contact> FindContacts(string userInput, List<Contact> contacts)
+{
+    List<Contact> foundContacts = new List<Contact>();
+
+    string positionSelector = userInput.Trim();
+    string nameSelector = userInput.Trim();
+    string phoneNumberSelector = CleanPhoneNumber(userInput);
+    bool isPosition = int.TryParse(positionSelector, out int position);
+
+    return contacts
+        .Where((c, i) =>
+            (isPosition && position == i + 1)
+            || c.Number == phoneNumberSelector
+            || c.Name.Equals(nameSelector, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+}
+
+bool TryModifyContact(List<Contact> contacts, out Contact modifiedContact, out bool hasChanged)
+{
+    modifiedContact = new Contact();
+    hasChanged = false;
+    bool isBeingChanged = true;
+
+    if (!TrySelectContact(contacts, out Contact? selectedContact))
+        return false;
+
+    if (selectedContact == null)    //Lets the user go back to main menu. Assuming they wanted to change a contact they thought they added.
+        return true;
+
+    Console.WriteLine("Contact selected:");
 
     do
     {
-        bool isRunning = true;
-
         PrintSingleContact(selectedContact);
         Console.WriteLine("What would you like to change?");
         Console.WriteLine("1) Name");
@@ -203,10 +246,10 @@ bool TryModifyContact(List<Contact> contacts, out Contact modifiedContact, out b
                 break;
 
             case 4:
-                isRunning = false;
+                isBeingChanged = false;
                 break;
         }
-    } while (isRunning);
+    } while (isBeingChanged);
 
     modifiedContact = selectedContact;
 
@@ -241,25 +284,6 @@ void PrintSingleContact (Contact contact)
         Console.WriteLine($"Enter a number to select your option.");
         return (false, cleanInput);
     }
-}
-
-string CleanPhoneNumber(string input) => input.Replace(" ", "").Replace("-", "");   //Allows user to write 555-555-5555 or 555 555 5555
-
-List<Contact> FindContacts(string contactInput, List<Contact> contacts)
-{
-    List<Contact> foundContacts = new List<Contact>();
-
-    string positionSelector = contactInput.Trim();
-    string nameSelector = contactInput.Trim();
-    string phoneNumberSelector = CleanPhoneNumber(contactInput);
-    bool isPosition = int.TryParse(positionSelector, out int position);
-
-    return contacts
-        .Where((c, i) =>
-            (isPosition && position == i + 1)   //HOW
-            || c.Number == phoneNumberSelector
-            || c.Name.Equals(nameSelector, StringComparison.OrdinalIgnoreCase))
-        .ToList();
 }
 
 (bool, string) ValidateContactSelection(string userInput)
