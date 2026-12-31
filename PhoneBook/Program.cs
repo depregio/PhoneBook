@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Internal;
 using PhoneBook;
 using System.Collections;
 using System.Reflection.Metadata;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Xml;
 using static System.Runtime.InteropServices.JavaScript.JSType;
@@ -23,11 +24,11 @@ do
     Console.WriteLine("1) View your saved contacts");           //To add: work on multiple contacts at a time or through filters/search?
     Console.WriteLine("2) Add a contact to the phone book");    //To add: error handling: wrap each database action with try catch?
     Console.WriteLine("3) Modify an existing contact");                                 //Add a safety net around the menu loop?
-    Console.WriteLine("4) Remove a contact");
+    Console.WriteLine("4) Remove a contact");                   //Need to adjust output text to make it more readable and consistent.
 
     inputKey = Console.ReadKey(true);
 
-    if (inputKey.Key == ConsoleKey.Escape)
+    if (inputKey.Key == ConsoleKey.Escape)  //Change to readvalidornull with menu validator, remember to change menu text
         break;
 
     Console.WriteLine(inputKey.KeyChar + "\n");
@@ -50,23 +51,23 @@ do
             break;
 
         case '3':
-            //Method to select contact and get input
+            //Check errors
             List<Contact> modifiableContacts = await LoadAndPrintAllContactsAsync();
             if(modifiableContacts.Count == 0)
             {
                 break;
             }
 
-            if (!TryModifyContact(modifiableContacts, out Contact modifiedContact))
+            if (!TryModifyContact(modifiableContacts, out Contact modifiedContact, out bool hasChanged))
             {
                 isRunning = false;
                 continue;
             }
             
-            //Input validator
-            
-            //Method to update table row
-            //Has been updated
+            if(hasChanged)
+            {
+                await UpdateContactAsync(modifiedContact);
+            }
             break;
 
         case '4':
@@ -90,52 +91,178 @@ do
 
 Console.WriteLine("Exiting program");
 
-bool TryModifyContact(List<Contact> contacts, out Contact modifiedContact)
+async Task UpdateContactAsync (Contact updatedContact)
 {
+    using var context = new PhoneBookContext();
+
+    Contact currentContact = await context.Contacts
+    .Where(c => c.ContactId == updatedContact.ContactId)
+    .FirstAsync();
+
+    currentContact.Name = updatedContact.Name;
+    currentContact.Number = updatedContact.Number;
+
+    if (updatedContact.Email.Length == 0)
+        currentContact.Email = null;
+    else
+        currentContact.Email = updatedContact.Email;
+
+    await context.SaveChangesAsync();
+
+    Console.WriteLine("Contact updated:");
+    PrintSingleContact(currentContact);
+}
+
+bool TryModifyContact(List<Contact> contacts, out Contact modifiedContact, out bool hasChanged)
+{
+    List<Contact> foundContacts = new List<Contact>();
     modifiedContact = new Contact();
-    string? contactInput;
+    hasChanged = false;
 
     do
-    {
-        contactInput = ReadValidInputOrNull(
+    {   //TryFindContacts (is return a false to return a false okay?
+        string? contactInput = ReadValidInputOrNull(
             "Select a contact by entering its list number, name, or phone number, and pressing Enter.",
-            ValidateContactSelector);
+            ValidateContactSelection);
         if (contactInput == null)
             return false;
 
-        if (!TryFindContact(contactInput, contacts, out Contact foundContact))  //Or FindContactOrNull  ?
+        foundContacts = FindContacts(contactInput, contacts);
+        if (foundContacts.Count == 0)
             Console.WriteLine("Contact not found.");
         else
             break;
 
     } while (true);
 
-    Console.WriteLine("Contact not found:");
-    //print its attributes //keyread, maybe not
-    //Menu (keyread? maybe not) "What would you want to change? 1 name, 2 number, 3 email, 4 i'm good." with their input validators and save in modifiedContact.
+    Contact selectedContact;
+    if (foundContacts.Count > 1)
+    {
+        Console.WriteLine("Multiple contacts found:");  //ChooseOneContact
+        PrintContacts(foundContacts);
+
+        string? selectionListInput = ReadValidInputOrNull(
+            "Select the contact you wish to change by entering its list number and pressing Enter",
+            rawInput => ValidateMenuSelection(rawInput, foundContacts.Count));
+        if (selectionListInput == null)
+            return false;
+
+        selectedContact = foundContacts[int.Parse(selectionListInput)];
+        Console.WriteLine("Contact selected:");
+    }
+    else
+    {
+        selectedContact = foundContacts[0];
+        Console.WriteLine("Contact found:");
+    }
+
+    do
+    {
+        bool isRunning = true;
+
+        PrintSingleContact(selectedContact);
+        Console.WriteLine("What would you like to change?");
+        Console.WriteLine("1) Name");
+        Console.WriteLine("2) Phone number");
+        Console.WriteLine("3) Email");
+        Console.WriteLine("4) Nothing else");
+
+        string? selectionMenuInput = ReadValidInputOrNull(  //userInput and reuse same variable
+                "Select an option by entering its number and pressing Enter",
+                rawInput => ValidateMenuSelection(rawInput, totalOptions: 4));
+        if (selectionMenuInput == null)
+            return false;
+
+        switch (int.Parse(selectionMenuInput))
+        {
+            case 1:
+                string? newName = ReadValidInputOrNull("Write the new name:", ValidateName);
+                if (newName == null)
+                    return false;
+
+                selectedContact.Name = newName;
+                hasChanged = true;
+                break;
+
+            case 2:
+                string? newNumber = ReadValidInputOrNull("Write the new phone number:", ValidatePhoneNumber);
+                if (newNumber == null)
+                    return false;
+
+                selectedContact.Number = newNumber;
+                hasChanged = true;
+                break;
+
+            case 3:
+                string? newEmail = ReadValidInputOrNull("Write the new email. Press only Enter to remove it", ValidateEmail);
+                if (newEmail == null)
+                    return false;
+
+                selectedContact.Email = newEmail;
+                hasChanged = true;
+                break;
+
+            case 4:
+                isRunning = false;
+                break;
+        }
+    } while (isRunning);
+
+    modifiedContact = selectedContact;
 
     return true;
 }
 
-string CleanPhoneNumber(string input) => input.Replace(" ", "").Replace("-", "");   //Allows user to write 555-555-5555 or 555 555 5555
-
-bool TryFindContact(string contactInput, List<Contact> contacts, out Contact foundContact)
+void PrintSingleContact (Contact contact)
 {
-    string indexInput = contactInput.Trim();
-    string nameInput = contactInput.Trim().ToLower();
-    string phoneNumberInput = CleanPhoneNumber(contactInput);
+    Console.WriteLine($"{"Name:",-8}{contact.Name}");
+    Console.WriteLine($"{"Number:",-8}{contact.Number}");
+    Console.WriteLine($"{"Email:",-8}{contact.Email ?? "---"}");
+}
 
-    string nameSelector = contacts.FirstOrDefault(x => x.Name == nameInput) ?? "Unknown";
-    if(nameSelector != "Unknown") //does not work if name is "unknown"  //Return a null into a Contact? ?
+(bool, string) ValidateMenuSelection(string userInput, int totalOptions)    //SelectOR to SelectION
+{
+    string cleanInput = userInput.Trim();
 
-
-    if (int.TryParse(indexInput, out int indexSelector))
+    if (int.TryParse(cleanInput, out int selectionPosition ))
     {
-        
+        if (selectionPosition >= 1 && selectionPosition <= totalOptions)
+        {
+            return (true, cleanInput);
+        }
+        else
+        {
+            Console.WriteLine("Entered selection does not exist.");
+            return (false, cleanInput);
+        }
+    }
+    else
+    {
+        Console.WriteLine($"Enter a number to select your option.");
+        return (false, cleanInput);
     }
 }
 
-(bool, string) ValidateContactSelector(string userInput)
+string CleanPhoneNumber(string input) => input.Replace(" ", "").Replace("-", "");   //Allows user to write 555-555-5555 or 555 555 5555
+
+List<Contact> FindContacts(string contactInput, List<Contact> contacts)
+{
+    List<Contact> foundContacts = new List<Contact>();
+
+    string positionSelector = contactInput.Trim();
+    string nameSelector = contactInput.Trim();
+    string phoneNumberSelector = CleanPhoneNumber(contactInput);
+    bool isPosition = int.TryParse(positionSelector, out int position);
+
+    return contacts
+        .Where((c, i) =>
+            (isPosition && position == i + 1)   //HOW
+            || c.Number == phoneNumberSelector
+            || c.Name.Equals(nameSelector, StringComparison.OrdinalIgnoreCase))
+        .ToList();
+}
+
+(bool, string) ValidateContactSelection(string userInput)
 {
     string cleanInput = userInput.Trim();
 
@@ -150,12 +277,12 @@ bool TryFindContact(string contactInput, List<Contact> contacts, out Contact fou
 
 async Task<List<Contact>> LoadAndPrintAllContactsAsync()
 {
-    List<Contact> queriedContacts = await QueryAllDatabaseAsync();
+    List<Contact> queriedContacts = await QueryAllContactsAsync();
     PrintContacts(queriedContacts);
     return queriedContacts;
 }
 
-async Task<List<Contact>> QueryAllDatabaseAsync()
+async Task<List<Contact>> QueryAllContactsAsync()
 {
     using var context = new PhoneBookContext();
 
