@@ -15,6 +15,7 @@ using (var context = new PhoneBookContext())
 }
 
 bool isRunning = true;
+string? userInput;  //name this
 ConsoleKeyInfo inputKey;                        //Next: write main methods (and note sql commands) -> error handling -> challenges -> readme
 do
 {
@@ -53,33 +54,34 @@ do
         case '3':
             //Check errors
             List<Contact> modifiableContacts = await LoadAndPrintAllContactsAsync();
-            if(modifiableContacts.Count == 0)
-            {
-                break;
-            }
 
-            if (!TryModifyContact(modifiableContacts, out Contact modifiedContact, out bool hasChanged))
+            if (!TryModifyContact(modifiableContacts, out Contact? modifiedContact))
             {
                 isRunning = false;
                 continue;
             }
             
-            if(hasChanged)
+            if(modifiedContact != null)
             {
                 await UpdateContactAsync(modifiedContact);
             }
             break;
 
         case '4':
-            //Method to select contact and print info
+            //Check errors
             Console.WriteLine("Here's the list of your contacts:");
             List<Contact> removableContacts = await LoadAndPrintAllContactsAsync();
-            Console.WriteLine("Select a contact by entering its list number shown on the left and pressing Enter.");
 
-            //This contact will be deleted, the process cannot be reversed.
-            //Ask to confirm y/n
-            //Method to remove row from table
-            //Has been deleted
+            if (!TryChooseDeletingContact(removableContacts, out Contact? chosenContact))
+            {
+                isRunning = false;
+                continue;
+            }
+
+            if(chosenContact != null)
+                await DeleteContactAsync(chosenContact);
+
+            Console.WriteLine("The contact has been deleted");
             break;
 
         default:
@@ -90,6 +92,42 @@ do
 } while (isRunning);
 
 Console.WriteLine("Exiting program");
+
+bool TryChooseDeletingContact (List<Contact> removableContacts, out Contact? chosenContact)
+{
+    chosenContact = null;
+
+    if (!TrySelectContact(removableContacts, out Contact? toConfirmContact))
+        return false;
+
+    if (toConfirmContact == null)    //If user stops looking for contact or contact list is empty
+        return true;
+
+    Console.WriteLine("The following contact will be deleted:");
+    PrintSingleContact(toConfirmContact);
+
+    userInput = ReadValidInputOrNull(
+        "Are you sure?\nSelect an option by entering its number and pressing Enter\n1) Yes\n2) No",
+        rawInput => ValidateMenuSelection(rawInput, totalOptions: 2));
+    if (userInput == null)
+        return false;
+
+    if (userInput == "2")       //If user change their mind
+        return true;
+
+    chosenContact = toConfirmContact;
+
+    return true;
+}
+
+async Task DeleteContactAsync (Contact chosenContact)
+{
+    using var context = new PhoneBookContext();
+
+    context.Remove(chosenContact);
+
+    await context.SaveChangesAsync();
+}
 
 async Task UpdateContactAsync (Contact updatedContact)
 {
@@ -119,6 +157,11 @@ bool TrySelectContact (List<Contact> contacts, out Contact? selectedContact)
     selectedContact = null;
     string? userInput;
 
+    if (contacts.Count == 0)
+    {
+        return true;
+    }
+
     do
     {
         userInput = ReadValidInputOrNull(
@@ -133,7 +176,7 @@ bool TrySelectContact (List<Contact> contacts, out Contact? selectedContact)
             Console.WriteLine($"Contact not found for {userInput}");
 
             userInput = ReadValidInputOrNull(  //userInput and reuse same variable
-                "Try again? Select an option by entering its number and pressing Enter\n1) Yes\n2) No",
+                "Try again?\nSelect an option by entering its number and pressing Enter\n1) Yes\n2) No",
                 rawInput => ValidateMenuSelection(rawInput, totalOptions: 2));
             if (userInput == null)
                 return false;
@@ -187,16 +230,15 @@ List<Contact> FindContacts(string userInput, List<Contact> contacts)
         .ToList();
 }
 
-bool TryModifyContact(List<Contact> contacts, out Contact modifiedContact, out bool hasChanged)
+bool TryModifyContact(List<Contact> contacts, out Contact? modifiedContact)
 {
-    modifiedContact = new Contact();
-    hasChanged = false;
+    modifiedContact = null;
     bool isBeingChanged = true;
 
     if (!TrySelectContact(contacts, out Contact? selectedContact))
         return false;
 
-    if (selectedContact == null)    //Lets the user go back to main menu. Assuming they wanted to change a contact they thought they added.
+    if (selectedContact == null)    //Lets the user go back to main menu. Assuming they wanted to change a contact they thought they added or contact list is empty.
         return true;
 
     Console.WriteLine("Contact selected:");
@@ -224,7 +266,6 @@ bool TryModifyContact(List<Contact> contacts, out Contact modifiedContact, out b
                     return false;
 
                 selectedContact.Name = newName;
-                hasChanged = true;
                 break;
 
             case 2:
@@ -233,7 +274,6 @@ bool TryModifyContact(List<Contact> contacts, out Contact modifiedContact, out b
                     return false;
 
                 selectedContact.Number = newNumber;
-                hasChanged = true;
                 break;
 
             case 3:
@@ -242,7 +282,6 @@ bool TryModifyContact(List<Contact> contacts, out Contact modifiedContact, out b
                     return false;
 
                 selectedContact.Email = newEmail;
-                hasChanged = true;
                 break;
 
             case 4:
@@ -271,7 +310,7 @@ void PrintSingleContact (Contact contact)
     {
         if (selectionPosition >= 1 && selectionPosition <= totalOptions)
         {
-            return (true, cleanInput);
+            return (true, selectionPosition.ToString());    //With this 1 = 01 = 001 ...
         }
         else
         {
@@ -299,7 +338,7 @@ void PrintSingleContact (Contact contact)
     return (true, userInput);   //Returning raw input, handling all the "cleaning" for comparison in one place: TryFindContact
 }
 
-async Task<List<Contact>> LoadAndPrintAllContactsAsync()
+async Task<List<Contact>> LoadAndPrintAllContactsAsync() //This really needed? Just 2 calls to different methods. Was made to have different lists on main menu, maybe not needed.
 {
     List<Contact> queriedContacts = await QueryAllContactsAsync();
     PrintContacts(queriedContacts);
