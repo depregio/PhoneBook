@@ -15,32 +15,29 @@ using (var context = new PhoneBookContext())
 }
 
 bool isRunning = true;
-string? userInput;  //name this
-ConsoleKeyInfo inputKey;                        //Next: write main methods (and note sql commands) -> error handling -> challenges -> readme
+string? userInput;  //name this         //Next: write main methods (and note sql commands) -> error handling -> challenges -> readme
 do
 {
-    Console.WriteLine("What would you like to do?");
-    Console.WriteLine("Select an option by entering its number. Press Esc to exit the program.");
+    string menuText = "What would you like to do?\n" +                      //To add: work on multiple contacts at a time or through filters/search?
+        "Select an option by entering its number and pressing Enter\n" +    //To add: error handling: wrap each database action with try catch?
+        "1) View your saved contacts\n" +                                   //Add a safety net around the menu loop?
+        "2) Add a contact to the phone book\n" +                            //Need to adjust output text to make it more readable and consistent.
+        "3) Modify an existing contact\n" +
+        "4) Remove a contact\n" +
+        "5) Exit the program";
 
-    Console.WriteLine("1) View your saved contacts");           //To add: work on multiple contacts at a time or through filters/search?
-    Console.WriteLine("2) Add a contact to the phone book");    //To add: error handling: wrap each database action with try catch?
-    Console.WriteLine("3) Modify an existing contact");                                 //Add a safety net around the menu loop?
-    Console.WriteLine("4) Remove a contact");                   //Need to adjust output text to make it more readable and consistent.
-
-    inputKey = Console.ReadKey(true);
-
-    if (inputKey.Key == ConsoleKey.Escape)  //Change to readvalidornull with menu validator, remember to change menu text
+    userInput = ReadValidInputOrNull(menuText, rawInput => ValidateMenuSelection(rawInput, totalOptions: 5));
+    if (userInput == null)
         break;
 
-    Console.WriteLine(inputKey.KeyChar + "\n");
-    switch (inputKey.KeyChar)
+    switch (userInput)
     {
-        case '1':
+        case "1":
             //Check errors //Ask view all or select by category, then order by (or add filters and searches?).
             _ = await LoadAndPrintAllContactsAsync();
             break;
 
-        case '2':
+        case "2":
             //Check errors
             if (!TryEnterNewContact(out Contact newContact))
             {
@@ -48,10 +45,12 @@ do
                 continue;
             }
             await InsertNewContactAsync(newContact);
-            //Has been created.
+
+            Console.WriteLine("The following contact has been created");
+            PrintSingleContact(newContact);
             break;
 
-        case '3':
+        case "3":
             //Check errors
             List<Contact> modifiableContacts = await LoadAndPrintAllContactsAsync();
 
@@ -67,7 +66,7 @@ do
             }
             break;
 
-        case '4':
+        case "4":
             //Check errors
             Console.WriteLine("Here's the list of your contacts:");
             List<Contact> removableContacts = await LoadAndPrintAllContactsAsync();
@@ -84,14 +83,14 @@ do
             Console.WriteLine("The contact has been deleted");
             break;
 
-        default:
-            Console.WriteLine("The key you pressed is not correct. Press a valid key.");
+        case "5":
+            isRunning = false;
+            Console.WriteLine("Exiting program");
             break;
     }
 
 } while (isRunning);
 
-Console.WriteLine("Exiting program");
 
 bool TryChooseDeletingContact (List<Contact> removableContacts, out Contact? chosenContact)
 {
